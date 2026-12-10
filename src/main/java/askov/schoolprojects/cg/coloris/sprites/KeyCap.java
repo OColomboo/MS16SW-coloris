@@ -48,9 +48,11 @@ public class KeyCap extends Sprite {
     private static final Color ARROW_COLOR = Color.web("0x113366");
 
     private final double size;
+    private final double width;
 
     public KeyCap(double size, Arrow arrow) {
         this.size = size;
+        this.width = size;
 
         Square cap = new Square(size, size, Square.SquareColor.WHITE);
         cap.update();
@@ -75,13 +77,15 @@ public class KeyCap extends Sprite {
     public KeyCap(double size, String label) {
         this.size = size;
 
-        Square cap = new Square(size, size, Square.SquareColor.WHITE);
-        cap.update();
-
         Text labelText = new Text(label);
         labelText.setFont(Font.font("Arial", FontWeight.BOLD, size * 0.62));
         labelText.setFill(ARROW_COLOR);
-        labelText.setTranslateX((size - labelText.getLayoutBounds().getWidth()) / 2 - labelText.getLayoutBounds().getMinX());
+        this.width = Math.max(size, labelText.getLayoutBounds().getWidth() + 0.5 * size);
+
+        Square cap = new Square(width, size, Square.SquareColor.WHITE);
+        cap.update();
+
+        labelText.setTranslateX((width - labelText.getLayoutBounds().getWidth()) / 2 - labelText.getLayoutBounds().getMinX());
         labelText.setTranslateY((size - labelText.getLayoutBounds().getHeight()) / 2 - labelText.getLayoutBounds().getMinY());
 
         super.getChildren().addAll(cap, labelText);
@@ -93,7 +97,7 @@ public class KeyCap extends Sprite {
 
     @Override
     public double getWidth() {
-        return size;
+        return width;
     }
 
     @Override
