@@ -22,6 +22,8 @@ package askov.schoolprojects.cg.coloris;
 
 
 import askov.schoolprojects.cg.coloris.gamelogic.GameLogic;
+import askov.schoolprojects.cg.coloris.scores.ScoreBoard;
+import askov.schoolprojects.cg.coloris.scores.ScoreEntry;
 import askov.schoolprojects.cg.coloris.sprites.ControlsPanel;
 import askov.schoolprojects.cg.coloris.sprites.CustomBlocksPanel;
 import askov.schoolprojects.cg.coloris.sprites.GameFont;
@@ -32,6 +34,7 @@ import askov.schoolprojects.cg.coloris.sprites.GameOverLabel;
 import askov.schoolprojects.cg.coloris.sprites.LabeledValue;
 import askov.schoolprojects.cg.coloris.sprites.MenuOption;
 import askov.schoolprojects.cg.coloris.sprites.MusicToggle;
+import askov.schoolprojects.cg.coloris.sprites.NameEntryPanel;
 import askov.schoolprojects.cg.coloris.sprites.Square;
 import askov.schoolprojects.cg.coloris.sprites.SquareMatrix;
 import askov.schoolprojects.cg.coloris.sprites.Universe;
@@ -45,16 +48,18 @@ import javafx.scene.Cursor;
 import javafx.scene.Group;
 import javafx.scene.Scene;
 import javafx.scene.effect.DropShadow;
+import javafx.event.EventHandler;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.media.Media;
+import javafx.scene.media.MediaException;
 import javafx.scene.media.MediaPlayer;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
-import javafx.scene.text.TextAlignment;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import java.util.ArrayList;
@@ -82,8 +87,8 @@ public class Coloris extends Application {
     private static final Preferences PREFERENCES = Preferences.userNodeForPackage(Coloris.class);
     private static final String CUSTOM_COLORS_KEY = "customBlockColors";
     private static final String SCORE_HISTORY_KEY = "scoreHistory";
-    private static final int MAX_SAVED_SCORES = 10;
     private static final double MAIN_MENU_HEIGHT = HEIGHT / 2.6;
+    private static final double NAME_ENTRY_HEIGHT = 130;
 
 
     private final Universe universe = new Universe(WIDTH, HEIGHT);
@@ -109,6 +114,11 @@ public class Coloris extends Application {
     private Text pauseText;
 
 
+    private NameEntryPanel nameEntryPanel;
+    private EventHandler<KeyEvent> nameEntryKeyFilter;
+    private Scene nameEntryScene;
+
+
     private Scene scene;
 
 
@@ -121,8 +131,7 @@ public class Coloris extends Application {
     private LabeledValue levelValue;
 
 
-    private final Media media = new Media(Thread.currentThread().getContextClassLoader().getResource("music/music.mp3").toExternalForm());
-    private final MediaPlayer mediaPlayer = new MediaPlayer(media);
+    private MediaPlayer mediaPlayer;
 
 
     @Override
@@ -196,10 +205,7 @@ public class Coloris extends Application {
         };
 
 
-        mediaPlayer.setOnEndOfMedia(() -> {
-            mediaPlayer.seek(Duration.ZERO);
-            mediaPlayer.play();
-        });
+        mediaPlayer = createMediaPlayer();
 
 
         showMainMenu();
@@ -236,7 +242,7 @@ public class Coloris extends Application {
 
     private void showMainMenu() {
         showMenuScreen(mainMenu);
-        mediaPlayer.play();
+        playMusic();
     }
 
 
@@ -351,10 +357,49 @@ public class Coloris extends Application {
     }
 
 
+    private static MediaPlayer createMediaPlayer() {
+        try {
+            Media media = new Media(Thread.currentThread().getContextClassLoader().getResource("music/music.mp3").toExternalForm());
+            MediaPlayer player = new MediaPlayer(media);
+            player.setOnEndOfMedia(() -> {
+                player.seek(Duration.ZERO);
+                player.play();
+            });
+            return player;
+        } catch (MediaException exception) {
+            System.err.println("Music disabled, could not create the media player: " + exception.getMessage());
+            return null;
+        }
+    }
+
+
+    private void playMusic() {
+        if (mediaPlayer != null) {
+            mediaPlayer.play();
+        }
+    }
+
+
+    private void pauseMusic() {
+        if (mediaPlayer != null) {
+            mediaPlayer.pause();
+        }
+    }
+
+
+    private void stopMusic() {
+        if (mediaPlayer != null) {
+            mediaPlayer.stop();
+        }
+    }
+
+
     private MusicToggle createMusicToggle() {
         MusicToggle toggle = new MusicToggle(musicMuted, muted -> {
             musicMuted = muted;
-            mediaPlayer.setMute(muted);
+            if (mediaPlayer != null) {
+                mediaPlayer.setMute(muted);
+            }
         });
         toggle.setTranslateX(WIDTH - toggle.getWidth() - 14);
         toggle.setTranslateY(HEIGHT - toggle.getHeight() - 12);
@@ -401,6 +446,7 @@ public class Coloris extends Application {
 
 
     private void backToMainMenu() {
+        savePendingScore();
         paused = false;
         animationTimer.stop();
         showMainMenu();
@@ -408,9 +454,10 @@ public class Coloris extends Application {
 
 
     private void restartGame() {
+        savePendingScore();
         paused = false;
         animationTimer.stop();
-        mediaPlayer.stop();
+        stopMusic();
         startGame();
     }
 
@@ -522,7 +569,7 @@ public class Coloris extends Application {
         animationTimer.start();
 
 
-        mediaPlayer.play();
+        playMusic();
     }
 
 
@@ -536,12 +583,12 @@ public class Coloris extends Application {
             paused = false;
             pauseText.setVisible(false);
             animationTimer.start();
-            mediaPlayer.play();
+            playMusic();
         } else {
             paused = true;
             pauseText.setVisible(true);
             animationTimer.stop();
-            mediaPlayer.pause();
+            pauseMusic();
         }
     }
 
@@ -557,15 +604,7 @@ public class Coloris extends Application {
 
 
             animationTimer.stop();
-            saveScore();
-            scene.setOnKeyPressed(event -> {
-                if (event.getCode() == KeyCode.F) {
-                    primaryStage.setFullScreen(!primaryStage.isFullScreen());
-                } else if (event.getCode() == KeyCode.ESCAPE) {
-                    backToMainMenu();
-                }
-            });
-            mediaPlayer.stop();
+            stopMusic();
 
 
             // Faixa escura translúcida atrás do texto, para dar contraste
@@ -592,6 +631,7 @@ public class Coloris extends Application {
             winLabel.setTranslateY(HEIGHT / 2. - (bounds.getMinY() + bounds.getHeight() / 2));
 
 
+            showNameEntry();
             return;
         }
 
@@ -609,15 +649,7 @@ public class Coloris extends Application {
 
 
                 animationTimer.stop();
-                saveScore();
-                scene.setOnKeyPressed(event -> {
-                    if (event.getCode() == KeyCode.F) {
-                        primaryStage.setFullScreen(!primaryStage.isFullScreen());
-                    } else if (event.getCode() == KeyCode.ESCAPE) {
-                        backToMainMenu();
-                    }
-                });
-                mediaPlayer.stop();
+                stopMusic();
 
 
                 GameOverLabel gameOverLabel = new GameOverLabel();
@@ -628,6 +660,7 @@ public class Coloris extends Application {
                 gameOverLabel.setTranslateY(-gameOverLabel.getBoundsInParent().getHeight() / 2 + 0.20 * well.getSquareMatrix().getHeight());
 
 
+                showNameEntry();
                 return;
             }
 
@@ -639,45 +672,80 @@ public class Coloris extends Application {
     }
 
 
-    private static List<String> loadScoreEntries() {
-        String saved = PREFERENCES.get(SCORE_HISTORY_KEY, "");
-        if (saved.isBlank()) {
-            return new ArrayList<>();
-        }
-        return new ArrayList<>(Arrays.asList(saved.split(",")));
+    private void showNameEntry() {
+        NameEntryPanel panel = new NameEntryPanel(SQUARE_MATRIX_WIDTH, NAME_ENTRY_HEIGHT);
+        panel.setTranslateX(well.getTranslateX() + (well.getWidth() - panel.getWidth()) / 2);
+        panel.setTranslateY(HEIGHT / 2. + 80);
+        nameEntryPanel = panel;
+        root.getChildren().add(panel);
+
+        nameEntryKeyFilter = event -> {
+            event.consume();
+            KeyCode code = event.getCode();
+            if (code.isLetterKey()) {
+                panel.typeLetter(code.getName().charAt(0));
+                return;
+            }
+            switch (code) {
+                case UP -> panel.nextLetter();
+                case DOWN -> panel.previousLetter();
+                case LEFT -> panel.moveLeft();
+                case RIGHT -> panel.moveRight();
+                case ENTER -> confirmNameEntry();
+                case ESCAPE -> backToMainMenu();
+                default -> {
+                }
+            }
+        };
+        nameEntryScene = scene;
+        nameEntryScene.addEventFilter(KeyEvent.KEY_PRESSED, nameEntryKeyFilter);
     }
 
 
-    private void saveScore() {
-        List<String> entries = loadScoreEntries();
-        entries.add(0, levelValue.getValue() + ":" + scoreValue.getValue());
-        while (entries.size() > MAX_SAVED_SCORES) {
-            entries.remove(entries.size() - 1);
+    private void confirmNameEntry() {
+        if (nameEntryPanel == null) {
+            return;
         }
-        PREFERENCES.put(SCORE_HISTORY_KEY, String.join(",", entries));
+        int savedIndex = saveScore(nameEntryPanel.getName());
+        closeNameEntry();
+        showScores(savedIndex);
+    }
+
+
+    private void savePendingScore() {
+        if (nameEntryPanel == null) {
+            return;
+        }
+        saveScore(nameEntryPanel.getName());
+        closeNameEntry();
+    }
+
+
+    private void closeNameEntry() {
+        nameEntryPanel = null;
+        if (nameEntryKeyFilter != null) {
+            nameEntryScene.removeEventFilter(KeyEvent.KEY_PRESSED, nameEntryKeyFilter);
+            nameEntryKeyFilter = null;
+            nameEntryScene = null;
+        }
+    }
+
+
+    private static List<ScoreEntry> loadScoreEntries() {
+        return ScoreBoard.parse(PREFERENCES.get(SCORE_HISTORY_KEY, ""));
+    }
+
+
+    private int saveScore(String name) {
+        List<ScoreEntry> entries = loadScoreEntries();
+        int index = ScoreBoard.insert(entries, new ScoreEntry(name, levelValue.getValue(), scoreValue.getValue()));
+        PREFERENCES.put(SCORE_HISTORY_KEY, ScoreBoard.serialize(entries));
         try {
             PREFERENCES.flush();
         } catch (BackingStoreException exception) {
             System.err.println("Could not persist the score history: " + exception.getMessage());
         }
-    }
-
-
-    private String buildScoresText() {
-        StringBuilder text = new StringBuilder();
-        int position = 1;
-        for (String entry : loadScoreEntries()) {
-            String[] parts = entry.split(":");
-            if (parts.length != 2) {
-                continue;
-            }
-            if (position > 1) {
-                text.append("\n");
-            }
-            text.append(String.format("%2d.  LEVEL %s  -  %s PTS", position, parts[0], parts[1]));
-            position++;
-        }
-        return position == 1 ? "NO SCORES YET" : text.toString();
+        return index;
     }
 
 
@@ -689,28 +757,49 @@ public class Coloris extends Application {
 
 
     private void showScores() {
+        showScores(-1);
+    }
+
+
+    private void showScores(int highlightedIndex) {
         GameLogo gameLogo = new GameLogo(GameLogo.Orientation.HORIZONTAL, MENU_LOGO_FONT_SIZE);
         gameLogo.setTranslateX(-gameLogo.getBoundsInLocal().getMinX() + (WIDTH - gameLogo.getWidth()) / 2);
         gameLogo.setTranslateY(-gameLogo.getBoundsInLocal().getMinY() + 0.06 * HEIGHT);
 
-        Text title = new Text("LAST SCORES");
+        Text title = new Text("HIGH SCORES");
         title.setFont(new GameFont(GameFont.FontType.MAIN_GAME_FONT, 28).getFont());
         title.setFill(Color.web("0xEEEE00"));
         centerText(title, gameLogo.getBoundsInParent().getMaxY() + 30);
 
-        Text list = new Text(buildScoresText());
-        list.setFont(new GameFont(GameFont.FontType.MAIN_GAME_FONT, 20).getFont());
-        list.setFill(Color.WHITE);
-        list.setTextAlignment(TextAlignment.CENTER);
-        list.setLineSpacing(6);
-        centerText(list, title.getBoundsInParent().getMaxY() + 25);
+        Group content = new Group(gameLogo, title);
+
+        Font rowFont = new GameFont(GameFont.FontType.MAIN_GAME_FONT, 20).getFont();
+        List<ScoreEntry> entries = loadScoreEntries();
+        List<String> rows = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            ScoreEntry entry = entries.get(i);
+            rows.add(String.format("%2d.  %s   LEVEL %d  -  %d PTS", i + 1, entry.name(), entry.level(), entry.score()));
+        }
+        if (rows.isEmpty()) {
+            rows.add("NO SCORES YET");
+        }
+
+        double rowTop = title.getBoundsInParent().getMaxY() + 25;
+        for (int i = 0; i < rows.size(); i++) {
+            Text row = new Text(rows.get(i));
+            row.setFont(rowFont);
+            row.setFill(i == highlightedIndex ? Color.web("0xEEEE00") : Color.WHITE);
+            centerText(row, rowTop);
+            rowTop = row.getBoundsInParent().getMaxY() + 6;
+            content.getChildren().add(row);
+        }
 
         Text hint = new Text("ESC - BACK");
         hint.setFont(new GameFont(GameFont.FontType.MAIN_GAME_FONT, 16).getFont());
         hint.setFill(Color.GRAY);
         centerText(hint, HEIGHT - 40);
 
-        Group content = new Group(gameLogo, title, list, hint, createMusicToggle());
+        content.getChildren().addAll(hint, createMusicToggle());
         setSceneContent(content);
 
         scene.setOnKeyPressed(event -> {
@@ -724,6 +813,12 @@ public class Coloris extends Application {
                 }
             }
         });
+    }
+
+
+    @Override
+    public void stop() {
+        savePendingScore();
     }
 
 
