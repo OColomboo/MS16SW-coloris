@@ -89,6 +89,7 @@ public class Coloris extends Application {
     private static final String SCORE_HISTORY_KEY = "scoreHistory";
     private static final double MAIN_MENU_HEIGHT = HEIGHT / 2.6;
     private static final double NAME_ENTRY_HEIGHT = 130;
+    private static final double CONTROLS_HEIGHT = 330;
 
 
     private final Universe universe = new Universe(WIDTH, HEIGHT);
@@ -144,7 +145,7 @@ public class Coloris extends Application {
                 new MenuOption("CUSTOM BLOCKS", this::showCustomBlocks),
                 new MenuOption("SCORES", this::showScores),
                 new MenuOption("EXIT", Platform::exit));
-        controlsPanel = new ControlsPanel(MENU_WIDTH, MENU_HEIGHT, this::showMainMenu);
+        controlsPanel = new ControlsPanel(MENU_WIDTH, CONTROLS_HEIGHT, this::showMainMenu);
 
 
         viewportRoot = new Group();
