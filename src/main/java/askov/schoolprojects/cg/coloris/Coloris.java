@@ -60,6 +60,7 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.scene.transform.Scale;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import java.util.ArrayList;
@@ -103,6 +104,7 @@ public class Coloris extends Application {
     private Group root;
     private Group viewportRoot;
     private Group scaledContent;
+    private final Scale viewportScale = new Scale(1, 1, 0, 0);
     private Rectangle fullScreenBackground;
     private Stage primaryStage;
 
@@ -152,6 +154,10 @@ public class Coloris extends Application {
         fullScreenBackground = new Rectangle();
         fullScreenBackground.setFill(Color.BLACK);
         scaledContent = new Group();
+        // A escala parte do canto (0,0); o deslocamento calculado em updateViewportScale() centraliza o conteúdo
+        scaledContent.getTransforms().add(viewportScale);
+        // Mostra só a área de 700x650 do jogo, como na janela, mesmo quando a tela cheia tem sobras
+        scaledContent.setClip(new Rectangle(WIDTH, HEIGHT));
         viewportRoot.getChildren().addAll(fullScreenBackground, universe, scaledContent);
 
 
@@ -167,35 +173,12 @@ public class Coloris extends Application {
         primaryStage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH);
 
 
-        Runnable syncSceneToStage = () -> {
-            double targetWidth = primaryStage.isFullScreen() ? primaryStage.getWidth() : WIDTH;
-            double targetHeight = primaryStage.isFullScreen() ? primaryStage.getHeight() : HEIGHT;
-
-
-            if (scene == null || scene.getWidth() != targetWidth || scene.getHeight() != targetHeight) {
-                scene = new Scene(viewportRoot, targetWidth, targetHeight);
-                primaryStage.setScene(scene);
-            }
-            updateViewportScale();
-        };
-
-
-        primaryStage.fullScreenProperty().addListener((observable, oldValue, newValue) -> syncSceneToStage.run());
-        primaryStage.widthProperty().addListener((observable, oldValue, newValue) -> {
-            if (primaryStage.isFullScreen()) {
-                syncSceneToStage.run();
-            }
-        });
-        primaryStage.heightProperty().addListener((observable, oldValue, newValue) -> {
-            if (primaryStage.isFullScreen()) {
-                syncSceneToStage.run();
-            }
-        });
+        // A cena acompanha sozinha o tamanho da janela (inclusive em tela cheia): basta reescalar o conteúdo
         scene.widthProperty().addListener((observable, oldValue, newValue) -> updateViewportScale());
         scene.heightProperty().addListener((observable, oldValue, newValue) -> updateViewportScale());
 
 
-        syncSceneToStage.run();
+        updateViewportScale();
 
 
         animationTimer = new AnimationTimer() {
@@ -227,8 +210,8 @@ public class Coloris extends Application {
 
 
         double scale = Math.min(sceneWidth / WIDTH, sceneHeight / HEIGHT);
-        scaledContent.setScaleX(scale);
-        scaledContent.setScaleY(scale);
+        viewportScale.setX(scale);
+        viewportScale.setY(scale);
         scaledContent.setTranslateX((sceneWidth - WIDTH * scale) / 2.0);
         scaledContent.setTranslateY((sceneHeight - HEIGHT * scale) / 2.0);
     }
@@ -242,6 +225,7 @@ public class Coloris extends Application {
 
 
     private void showMainMenu() {
+        universe.showLevel(1); // o menu usa o céu estrelado do nível 1
         showMenuScreen(mainMenu);
         playMusic();
     }
@@ -464,6 +448,7 @@ public class Coloris extends Application {
 
 
     private void startGame() {
+        universe.showLevel(1);
         well = new Well(SQUARE_MATRIX_WIDTH, SQUARE_MATRIX_HEIGHT);
         nextBlock = new Block(BLOCK_SIZE, BLOCK_SIZE);
 
@@ -598,6 +583,10 @@ public class Coloris extends Application {
         if (paused) {
             return;
         }
+
+
+        // Troca o cenário de fundo quando o jogador sobe de nível
+        universe.showLevel(levelValue.getValue());
 
 
         if (gameLogic.isGameWon()) {

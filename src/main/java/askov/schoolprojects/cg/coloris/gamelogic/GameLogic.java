@@ -35,7 +35,7 @@ public class GameLogic {
 
     public enum MoveDirection {LEFT, RIGHT}
     private static final double CRITICAL_DISTANCE = 5; // Pixels
-    private static final double DEFAULT_FALLING_BLOCK_SPEED = 100; // Pixels per second
+    private static final double DEFAULT_FALLING_BLOCK_SPEED = 60; // Pixels per second
     private static final double REFRESH_RATE = 60; // Frames per second
     private static final double SPEED_UP_FACTOR = 3;
     private static final double MAX_SPEED = DEFAULT_FALLING_BLOCK_SPEED * SPEED_UP_FACTOR;
