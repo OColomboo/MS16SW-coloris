@@ -22,6 +22,8 @@ package askov.schoolprojects.cg.coloris;
 
 
 import askov.schoolprojects.cg.coloris.gamelogic.GameLogic;
+import askov.schoolprojects.cg.coloris.gamelogic.GameMode;
+import askov.schoolprojects.cg.coloris.gamelogic.PieceSequence;
 import askov.schoolprojects.cg.coloris.scores.ScoreBoard;
 import askov.schoolprojects.cg.coloris.scores.ScoreEntry;
 import askov.schoolprojects.cg.coloris.sprites.ControlsPanel;
@@ -66,6 +68,9 @@ import javafx.util.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.EnumMap;
+import java.util.function.Consumer;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
@@ -78,7 +83,7 @@ public class Coloris extends Application {
 
 
     private static final double WIDTH = 700;
-    private static final double HEIGHT = 650;
+    private static final double HEIGHT = 700;
     private static final double BLOCK_SIZE = WIDTH / 28;
     private static final double SQUARE_MATRIX_WIDTH = SquareMatrix.DEFAULT_NUM_COLUMNS * BLOCK_SIZE;
     private static final double SQUARE_MATRIX_HEIGHT = (SquareMatrix.DEFAULT_NUM_ROWS + Block.DEFAULT_NUM_SQUARES) * BLOCK_SIZE;
@@ -90,7 +95,8 @@ public class Coloris extends Application {
     private static final String SCORE_HISTORY_KEY = "scoreHistory";
     private static final double MAIN_MENU_HEIGHT = HEIGHT / 2.6;
     private static final double NAME_ENTRY_HEIGHT = 130;
-    private static final double CONTROLS_HEIGHT = 330;
+    private static final double CONTROLS_WIDTH = 520;
+    private static final double CONTROLS_HEIGHT = 420;
 
 
     private final Universe universe = new Universe(WIDTH, HEIGHT);
@@ -130,11 +136,22 @@ public class Coloris extends Application {
     private CustomBlocksPanel customBlocksPanel;
     private boolean musicMuted;
 
+    private MediaPlayer mediaPlayer;
+
+    private PlayerSession playerSession;
     private LabeledValue scoreValue;
     private LabeledValue levelValue;
 
+    private boolean versusMode;
+    private PlayerSession playerOneSession;
+    private PlayerSession playerTwoSession;
 
-    private MediaPlayer mediaPlayer;
+    private enum CurrentMode { SOLO, VERSUS }
+    private CurrentMode currentMode = CurrentMode.SOLO;
+    private boolean versusGameEnded;
+
+    private double logicalWidth = WIDTH;
+    private double logicalHeight = HEIGHT;
 
 
     @Override
@@ -143,6 +160,7 @@ public class Coloris extends Application {
         loadCustomBlockColors();
         mainMenu = new GameMenu(MENU_WIDTH, MAIN_MENU_HEIGHT,
                 new MenuOption("PLAY", this::startGame),
+                new MenuOption("2 PLAYERS", this::startVersusGame),
                 new MenuOption("CONTROLS", this::showControls),
                 new MenuOption("CUSTOM BLOCKS", this::showCustomBlocks),
                 new MenuOption("SCORES", this::showScores),
@@ -163,7 +181,6 @@ public class Coloris extends Application {
 
         scene = new Scene(viewportRoot, WIDTH, HEIGHT);
 
-
         primaryStage.setTitle("Coloris");
         primaryStage.setScene(scene);
         primaryStage.setWidth(WIDTH);
@@ -172,14 +189,10 @@ public class Coloris extends Application {
         primaryStage.setResizable(false);
         primaryStage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH);
 
-
-        // A cena acompanha sozinha o tamanho da janela (inclusive em tela cheia): basta reescalar o conteúdo
         scene.widthProperty().addListener((observable, oldValue, newValue) -> updateViewportScale());
         scene.heightProperty().addListener((observable, oldValue, newValue) -> updateViewportScale());
 
-
         updateViewportScale();
-
 
         animationTimer = new AnimationTimer() {
             @Override
@@ -200,6 +213,10 @@ public class Coloris extends Application {
 
 
     private void updateViewportScale() {
+        if (scene == null) {
+            return;
+        }
+
         double sceneWidth = scene.getWidth();
         double sceneHeight = scene.getHeight();
 
@@ -209,11 +226,13 @@ public class Coloris extends Application {
         universe.resizeTo(sceneWidth, sceneHeight);
 
 
-        double scale = Math.min(sceneWidth / WIDTH, sceneHeight / HEIGHT);
+        scaledContent.setClip(new Rectangle(logicalWidth, logicalHeight));
+
+        double scale = Math.min(sceneWidth / logicalWidth, sceneHeight / logicalHeight);
         viewportScale.setX(scale);
         viewportScale.setY(scale);
-        scaledContent.setTranslateX((sceneWidth - WIDTH * scale) / 2.0);
-        scaledContent.setTranslateY((sceneHeight - HEIGHT * scale) / 2.0);
+        scaledContent.setTranslateX((sceneWidth - logicalWidth * scale) / 2.0);
+        scaledContent.setTranslateY((sceneHeight - logicalHeight * scale) / 2.0);
     }
 
 
@@ -225,6 +244,16 @@ public class Coloris extends Application {
 
 
     private void showMainMenu() {
+        versusMode = false;
+        currentMode = CurrentMode.SOLO;
+        logicalWidth = WIDTH;
+        logicalHeight = HEIGHT;
+        if (!primaryStage.isFullScreen()) {
+            primaryStage.setWidth(WIDTH);
+            primaryStage.setHeight(HEIGHT);
+            primaryStage.sizeToScene();
+        }
+        updateViewportScale();
         universe.showLevel(1); // o menu usa o céu estrelado do nível 1
         showMenuScreen(mainMenu);
         playMusic();
@@ -386,8 +415,8 @@ public class Coloris extends Application {
                 mediaPlayer.setMute(muted);
             }
         });
-        toggle.setTranslateX(WIDTH - toggle.getWidth() - 14);
-        toggle.setTranslateY(HEIGHT - toggle.getHeight() - 12);
+        toggle.setTranslateX(logicalWidth - toggle.getWidth() - 14);
+        toggle.setTranslateY(logicalHeight - toggle.getHeight() - 12);
         return toggle;
     }
 
@@ -443,40 +472,33 @@ public class Coloris extends Application {
         paused = false;
         animationTimer.stop();
         stopMusic();
-        startGame();
+        if (currentMode == CurrentMode.VERSUS) {
+            startVersusGame();
+        } else {
+            startGame();
+        }
     }
 
 
     private void startGame() {
-        universe.showLevel(1);
-        well = new Well(SQUARE_MATRIX_WIDTH, SQUARE_MATRIX_HEIGHT);
-        nextBlock = new Block(BLOCK_SIZE, BLOCK_SIZE);
-
+        currentMode = CurrentMode.SOLO;
+        versusMode = false;
+        playerSession = PlayerSession.create(WIDTH, HEIGHT, BLOCK_SIZE, null);
+        well = playerSession.getWell();
+        fallingBlock = playerSession.getFallingBlock();
+        nextBlock = playerSession.getNextBlock();
+        gameLogic = playerSession.getGameLogic();
+        scoreValue = playerSession.getScore();
+        levelValue = playerSession.getLevel();
 
         root = new Group();
-
-
-        root.getChildren().addAll(well);
-
-
-        well.setTranslateX(-well.getWidth() / 2 + WIDTH / 3.);
-        well.setTranslateY(-well.getBorderSize());
-
-
-        fallingBlock = well.getFallingBlock();
-
-
-        nextBlock.setTranslateX(-BLOCK_SIZE / 2 + 0.50 * well.getTranslateX());
-        nextBlock.setTranslateY(0.15 * HEIGHT);
-
+        root.getChildren().add(well);
 
         GameLogo gameLogo = new GameLogo();
         gameLogo.setTranslateX(-gameLogo.getWidth() / 2 + 0.50 * well.getTranslateX());
         gameLogo.setTranslateY(nextBlock.getTranslateY() + nextBlock.getHeight() + GameLogo.FONT_SIZE + 10);
 
-
         root.getChildren().addAll(nextBlock, gameLogo);
-
 
         pauseText = new Text("PAUSED");
         pauseText.setFont(new GameFont(GameFont.FontType.MAIN_GAME_FONT, 34).getFont());
@@ -486,27 +508,9 @@ public class Coloris extends Application {
         pauseText.setTranslateY(-pauseText.getBoundsInParent().getHeight() / 2 + 0.20 * well.getSquareMatrix().getHeight());
         root.getChildren().add(pauseText);
 
-
-        LabeledValue score = new LabeledValue(SQUARE_MATRIX_WIDTH, HEIGHT / 6, "SCORE", 0);
-        score.setTranslateX(-score.getWidth() / 2 + (WIDTH - (WIDTH - (WIDTH / 3. + well.getWidth() / 2)) / 2));
-        score.setTranslateY(-score.getHeight() / 2 + HEIGHT / 2.);
-
-
-        // Nível atual (começa em 01 e sobe a cada vez que a pontuação-alvo é atingida)
-        LabeledValue level = new LabeledValue(SQUARE_MATRIX_WIDTH, HEIGHT / 6, "LEVEL", 1, 2);
-        scoreValue = score;
-        levelValue = level;
-        level.setTranslateX(score.getTranslateX());
-        level.setTranslateY(score.getTranslateY() - score.getHeight() - 15);
-
-
-        root.getChildren().addAll(score, level);
+        root.getChildren().addAll(scoreValue, levelValue);
         MusicToggle musicToggle = createMusicToggle();
         root.getChildren().addAll(musicToggle, createRestartButton(musicToggle), createBackToMenuButton(musicToggle));
-
-
-        gameLogic = new GameLogic(well.getSquareMatrix(), fallingBlock, nextBlock, score, level);
-
 
         setSceneContent(root);
         scene.setOnKeyPressed(event -> {
@@ -514,7 +518,6 @@ public class Coloris extends Application {
                 primaryStage.setFullScreen(!primaryStage.isFullScreen());
                 return;
             }
-
 
             if (fallingBlock != null) {
                 switch (event.getCode()) {
@@ -551,10 +554,7 @@ public class Coloris extends Application {
             }
         });
 
-
         animationTimer.start();
-
-
         playMusic();
     }
 
@@ -584,6 +584,10 @@ public class Coloris extends Application {
             return;
         }
 
+        if (versusMode) {
+            updateVersus();
+            return;
+        }
 
         // Troca o cenário de fundo quando o jogador sobe de nível
         universe.showLevel(levelValue.getValue());
@@ -617,7 +621,7 @@ public class Coloris extends Application {
 
             // Centraliza o texto no centro da janela (horizontal e vertical)
             Bounds bounds = winLabel.getBoundsInLocal();
-            winLabel.setTranslateX(WIDTH / 2. - (bounds.getMinX() + bounds.getWidth() / 2));
+            winLabel.setTranslateX(logicalWidth / 2. - (bounds.getMinX() + bounds.getWidth() / 2));
             winLabel.setTranslateY(HEIGHT / 2. - (bounds.getMinY() + bounds.getHeight() / 2));
 
 
@@ -625,35 +629,34 @@ public class Coloris extends Application {
             return;
         }
 
+        if (gameLogic.isGameOver()) {
+            well.update();
+
+            animationTimer.stop();
+            scene.setOnKeyPressed(event -> {
+                if (event.getCode() == KeyCode.F) {
+                    primaryStage.setFullScreen(!primaryStage.isFullScreen());
+                } else if (event.getCode() == KeyCode.ESCAPE) {
+                    backToMainMenu();
+                }
+            });
+            stopMusic();
+
+            GameOverLabel gameOverLabel = new GameOverLabel();
+            root.getChildren().add(gameOverLabel);
+
+            gameOverLabel.setTranslateX(-gameOverLabel.getBoundsInParent().getWidth() / 2 + WIDTH / 3.);
+            gameOverLabel.setTranslateY(-gameOverLabel.getBoundsInParent().getHeight() / 2 + 0.20 * well.getSquareMatrix().getHeight());
+
+            showNameEntry();
+            return;
+        }
 
         if (!gameLogic.squareDestruction()) {
             gameLogic.moveFallingBlockVertically();
             gameLogic.checkCollision();
 
-
             gameLogic.destroyAdjacentSquares();
-
-
-            if (gameLogic.isGameOver()) {
-                well.update();
-
-
-                animationTimer.stop();
-                stopMusic();
-
-
-                GameOverLabel gameOverLabel = new GameOverLabel();
-                root.getChildren().add(gameOverLabel);
-
-
-                gameOverLabel.setTranslateX(-gameOverLabel.getBoundsInParent().getWidth() / 2 + WIDTH / 3.);
-                gameOverLabel.setTranslateY(-gameOverLabel.getBoundsInParent().getHeight() / 2 + 0.20 * well.getSquareMatrix().getHeight());
-
-
-                showNameEntry();
-                return;
-            }
-
 
             fallingBlock.update();
             nextBlock.update();
@@ -703,7 +706,7 @@ public class Coloris extends Application {
 
 
     private void savePendingScore() {
-        if (nameEntryPanel == null) {
+        if (currentMode == CurrentMode.VERSUS || nameEntryPanel == null) {
             return;
         }
         saveScore(nameEntryPanel.getName());
@@ -817,4 +820,221 @@ public class Coloris extends Application {
     }
 
 
+    private void startVersusGame() {
+        versusMode = true;
+        currentMode = CurrentMode.VERSUS;
+        versusGameEnded = false;
+        logicalWidth = 1000;
+        logicalHeight = 700;
+
+        if (!primaryStage.isFullScreen()) {
+            primaryStage.setWidth(logicalWidth);
+            primaryStage.setHeight(logicalHeight);
+            primaryStage.sizeToScene();
+        }
+
+        long seed = System.nanoTime();
+        playerOneSession = PlayerSession.create(logicalWidth, logicalHeight, BLOCK_SIZE, "P1", GameMode.VERSUS, "P1");
+        playerTwoSession = PlayerSession.create(logicalWidth, logicalHeight, BLOCK_SIZE, "P2", GameMode.VERSUS, "P2");
+
+        playerOneSession.getGameLogic().initPieces(new PieceSequence(seed));
+        playerTwoSession.getGameLogic().initPieces(new PieceSequence(seed));
+
+        root = new Group();
+
+        double p1X = 70;
+        double p2X = logicalWidth - 70 - playerTwoSession.getWell().getWidth();
+        playerOneSession.getWell().setTranslateX(p1X);
+        playerOneSession.getWell().setTranslateY(50);
+        playerTwoSession.getWell().setTranslateX(p2X);
+        playerTwoSession.getWell().setTranslateY(50);
+
+        Block p1Next = playerOneSession.getNextBlock();
+        Block p2Next = playerTwoSession.getNextBlock();
+        p1Next.setTranslateX(p1X + playerOneSession.getWell().getWidth() + 18);
+        p1Next.setTranslateY(260);
+        p2Next.setTranslateX(p2X - p2Next.getWidth() - 18);
+        p2Next.setTranslateY(260);
+
+        Text p1Label = new Text("PLAYER 1");
+        p1Label.setFont(new GameFont(GameFont.FontType.MAIN_GAME_FONT, 24).getFont());
+        p1Label.setFill(Color.web("0x00AADD"));
+        p1Label.setTranslateX(p1X + (playerOneSession.getWell().getWidth() - p1Label.getLayoutBounds().getWidth()) / 2);
+        double wellsTranslateY = playerOneSession.getWell().getTranslateY();
+        p1Label.setTranslateY(wellsTranslateY - p1Label.getLayoutBounds().getHeight() - 8);
+
+        Text p2Label = new Text("PLAYER 2");
+        p2Label.setFont(new GameFont(GameFont.FontType.MAIN_GAME_FONT, 24).getFont());
+        p2Label.setFill(Color.web("0xFF7700"));
+        p2Label.setTranslateX(p2X + (playerTwoSession.getWell().getWidth() - p2Label.getLayoutBounds().getWidth()) / 2);
+        p2Label.setTranslateY(wellsTranslateY - p2Label.getLayoutBounds().getHeight() - 8);
+
+        GameLogo logo = new GameLogo(GameLogo.Orientation.HORIZONTAL, 42);
+        logo.setTranslateX((logicalWidth - logo.getWidth()) / 2);
+        logo.setTranslateY(45);
+
+        LabeledValue p1Score = playerOneSession.getScore();
+        p1Score.setTranslateX((logicalWidth - p1Score.getWidth()) / 2);
+        p1Score.setTranslateY(150);
+        LabeledValue p2Score = playerTwoSession.getScore();
+        p2Score.setTranslateX((logicalWidth - p2Score.getWidth()) / 2);
+        p2Score.setTranslateY(p1Score.getTranslateY() + p1Score.getHeight() + 12);
+
+        pauseText = new Text("PAUSED");
+        pauseText.setFont(new GameFont(GameFont.FontType.MAIN_GAME_FONT, 34).getFont());
+        pauseText.setFill(Color.web("0xEEEE00"));
+        pauseText.setVisible(false);
+        pauseText.setTranslateX((logicalWidth - pauseText.getLayoutBounds().getWidth()) / 2);
+        pauseText.setTranslateY(logicalHeight / 2.);
+
+        root.getChildren().addAll(playerOneSession.getWell(), playerTwoSession.getWell(),
+                p1Next, p2Next, logo, p1Label, p2Label, p1Score, p2Score, pauseText);
+
+        MusicToggle musicToggle = createMusicToggle();
+        RestartButton restartButton = createRestartButton(musicToggle);
+        Group menuButton = createBackToMenuButton(musicToggle);
+
+        double controlsY = p2Score.getTranslateY() + p2Score.getHeight() + 12;
+        double controlsGap = 10;
+        double controlsWidth = restartButton.getWidth() + controlsGap + menuButton.getLayoutBounds().getWidth();
+        double controlsCenterX = logicalWidth / 2.0;
+
+        restartButton.setTranslateX(controlsCenterX - controlsWidth / 2);
+        restartButton.setTranslateY(controlsY);
+        menuButton.setTranslateX(controlsCenterX - controlsWidth / 2 + restartButton.getWidth() + controlsGap);
+        menuButton.setTranslateY(controlsY);
+        musicToggle.setTranslateX(controlsCenterX - musicToggle.getWidth() / 2);
+        musicToggle.setTranslateY(controlsY + restartButton.getHeight() + 8);
+
+        root.getChildren().addAll(musicToggle, restartButton, menuButton);
+
+        universe.showLevel(1);
+        updateViewportScale();
+        setSceneContent(root);
+
+        Map<KeyCode, Consumer<PlayerSession>> playerOneActions = new EnumMap<>(KeyCode.class);
+        playerOneActions.put(KeyCode.A, session -> session.getGameLogic().moveFallingBlockHorizontally(GameLogic.MoveDirection.LEFT));
+        playerOneActions.put(KeyCode.D, session -> session.getGameLogic().moveFallingBlockHorizontally(GameLogic.MoveDirection.RIGHT));
+        playerOneActions.put(KeyCode.W, session -> session.getGameLogic().reorderFallingBlockSquares());
+        playerOneActions.put(KeyCode.S, session -> session.getGameLogic().speedUpFallingBlock());
+        playerOneActions.put(KeyCode.Q, session -> session.getGameLogic().swapFallingBlockWithNextBlock());
+
+        Map<KeyCode, Consumer<PlayerSession>> playerTwoActions = new EnumMap<>(KeyCode.class);
+        playerTwoActions.put(KeyCode.LEFT, session -> session.getGameLogic().moveFallingBlockHorizontally(GameLogic.MoveDirection.LEFT));
+        playerTwoActions.put(KeyCode.RIGHT, session -> session.getGameLogic().moveFallingBlockHorizontally(GameLogic.MoveDirection.RIGHT));
+        playerTwoActions.put(KeyCode.UP, session -> session.getGameLogic().reorderFallingBlockSquares());
+        playerTwoActions.put(KeyCode.DOWN, session -> session.getGameLogic().speedUpFallingBlock());
+        playerTwoActions.put(KeyCode.SHIFT, session -> session.getGameLogic().swapFallingBlockWithNextBlock());
+
+        scene.setOnKeyPressed(event -> {
+            KeyCode code = event.getCode();
+            if (code == KeyCode.F) {
+                primaryStage.setFullScreen(!primaryStage.isFullScreen());
+                updateViewportScale();
+                return;
+            }
+            if (code == KeyCode.P) {
+                togglePause();
+                return;
+            }
+            if (code == KeyCode.ESCAPE) {
+                backToMainMenu();
+                return;
+            }
+            if (!paused) {
+                Consumer<PlayerSession> p1Action = playerOneActions.get(code);
+                if (p1Action != null) {
+                    p1Action.accept(playerOneSession);
+                }
+                Consumer<PlayerSession> p2Action = playerTwoActions.get(code);
+                if (p2Action != null) {
+                    p2Action.accept(playerTwoSession);
+                }
+            }
+        });
+
+        animationTimer.start();
+        playMusic();
+    }
+
+
+    private void updateVersus() {
+        universe.showLevel(1);
+
+        PlayerSession[] sessions = {playerOneSession, playerTwoSession};
+        for (PlayerSession session : sessions) {
+            GameLogic logic = session.getGameLogic();
+            if (!logic.squareDestruction()) {
+                logic.moveFallingBlockVertically();
+                logic.checkCollision();
+                logic.destroyAdjacentSquares();
+            }
+            session.getFallingBlock().update();
+            session.getNextBlock().update();
+            session.getWell().update();
+        }
+
+        boolean p1Over = playerOneSession.getGameLogic().isGameOver();
+        boolean p2Over = playerTwoSession.getGameLogic().isGameOver();
+        if (!versusGameEnded && (p1Over || p2Over)) {
+            versusGameEnded = true;
+            animationTimer.stop();
+            stopMusic();
+
+            int p1Score = playerOneSession.getScore().getValue();
+            int p2Score = playerTwoSession.getScore().getValue();
+            String winner;
+            if (p1Over && p2Over) {
+                if (p1Score > p2Score) {
+                    winner = "PLAYER 1 WINS";
+                } else if (p2Score > p1Score) {
+                    winner = "PLAYER 2 WINS";
+                } else {
+                    winner = "DRAW";
+                }
+            } else if (p1Over) {
+                winner = "PLAYER 2 WINS";
+            } else {
+                winner = "PLAYER 1 WINS";
+            }
+
+            Rectangle banner = new Rectangle(logicalWidth, 170);
+            banner.setFill(Color.rgb(0, 0, 0, 0.92));
+            banner.setTranslateY(logicalHeight / 2.0 - banner.getHeight() / 2.0);
+
+            Text winLabel = new Text(winner);
+            winLabel.setFont(new GameFont(GameFont.FontType.MAIN_GAME_FONT, 52).getFont());
+            winLabel.setFill("PLAYER 1 WINS".equals(winner)
+                    ? Color.web("0x00AADD")
+                    : "PLAYER 2 WINS".equals(winner)
+                            ? Color.web("0xFF7700")
+                            : Color.web("0xEEEE00"));
+            winLabel.setStroke(Color.web("0x8B4500"));
+            winLabel.setStrokeWidth(2);
+
+            Text finalScores = new Text("P1 " + String.format("%06d", p1Score) + "   P2 " + String.format("%06d", p2Score));
+            finalScores.setFont(new GameFont(GameFont.FontType.SEGMENTED_DISPLAY, 42).getFont());
+            finalScores.setFill(Color.web("0xEEEE00"));
+
+            root.getChildren().addAll(banner, winLabel, finalScores);
+
+            Bounds titleBounds = winLabel.getBoundsInLocal();
+            double titleCenterY = logicalHeight / 2.0 - 28;
+            winLabel.setTranslateX(logicalWidth / 2.0 - (titleBounds.getMinX() + titleBounds.getWidth() / 2.0));
+            winLabel.setTranslateY(titleCenterY - (titleBounds.getMinY() + titleBounds.getHeight() / 2.0));
+
+            Bounds scoreBounds = finalScores.getBoundsInLocal();
+            double scoreCenterY = titleCenterY + 20 + titleBounds.getHeight() / 2.0 + scoreBounds.getHeight() / 2.0;
+            finalScores.setTranslateX(logicalWidth / 2.0 - (scoreBounds.getMinX() + scoreBounds.getWidth() / 2.0));
+            finalScores.setTranslateY(scoreCenterY - (scoreBounds.getMinY() + scoreBounds.getHeight() / 2.0));
+
+            scene.setOnKeyPressed(event -> {
+                if (event.getCode() == KeyCode.F) {
+                    primaryStage.setFullScreen(!primaryStage.isFullScreen());
+                } else if (event.getCode() == KeyCode.ESCAPE) {
+                    backToMainMenu();
+                }
+            });
+        }
+    }
 }
