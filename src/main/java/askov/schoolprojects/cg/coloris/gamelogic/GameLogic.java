@@ -62,12 +62,24 @@ public class GameLogic {
     private final LabeledValue score;
     private final LabeledValue level;
 
+    private final GameMode gameMode;
+    private PieceSequence pieceSequence;
+
     public GameLogic(SquareMatrix squareMatrix, Block fallingBlock, Block nextBlock, LabeledValue score, LabeledValue level) {
+        this(squareMatrix, fallingBlock, nextBlock, score, level, GameMode.CAMPAIGN);
+    }
+
+    public GameLogic(SquareMatrix squareMatrix, Block fallingBlock, Block nextBlock, LabeledValue score, LabeledValue level, GameMode gameMode) {
         this.squareMatrix = squareMatrix;
         this.fallingBlock = fallingBlock;
         this.nextBlock = nextBlock;
         this.score = score;
         this.level = level;
+        this.gameMode = gameMode;
+
+        if (gameMode == GameMode.VERSUS) {
+            level.setValue(1);
+        }
 
         fallingBlockColumn = squareMatrix.getNumColumns() / 2;
 
@@ -164,6 +176,16 @@ public class GameLogic {
         }
     }
 
+    public void setPieceSequence(PieceSequence pieceSequence) {
+        this.pieceSequence = pieceSequence;
+    }
+
+    public void initPieces(PieceSequence pieceSequence) {
+        setPieceSequence(pieceSequence);
+        fallingBlock.setSquareColors(pieceSequence.nextTrio());
+        nextBlock.setSquareColors(pieceSequence.nextTrio());
+    }
+
     private void returnFallingBlockToStartPosition() {
         fallingBlockSpeed = DEFAULT_FALLING_BLOCK_SPEED;
         fallingBlockColumn = squareMatrix.getNumColumns() / 2;
@@ -171,7 +193,11 @@ public class GameLogic {
         fallingBlock.setTranslateY(-fallingBlock.getBoundsInParent().getHeight());
 
         fallingBlock.absorbColorsFrom(nextBlock);
-        nextBlock.setRandomSquareColors();
+        if (pieceSequence != null) {
+            nextBlock.setSquareColors(pieceSequence.nextTrio());
+        } else {
+            nextBlock.setRandomSquareColors();
+        }
         canSwapNextBlock = true;
     }
 
@@ -258,6 +284,7 @@ public class GameLogic {
                 clearWellAndRestart();
             } else if (squareMatrix.isColumnOverflow()) {
                 gameOver = true;
+                squareDestruction = false;
             } else if (numDestroyedSquares >= 5) {
                 removeBottomRow();
             } else {
@@ -380,8 +407,10 @@ public class GameLogic {
         }
         numDestroyedSquares = 0;
         if (level.getValue() >= MAX_LEVEL) {
-            gameWon = true; // Meta do último nível atingida: fim de jogo com vitória
-        } else {
+            if (gameMode == GameMode.CAMPAIGN) {
+                gameWon = true;
+            }
+        } else if (gameMode == GameMode.CAMPAIGN) {
             score.setValue(0);
             level.setValue(level.getValue() + 1);
         }
@@ -394,6 +423,9 @@ public class GameLogic {
     }
 
     private boolean targetScoreReached() {
+        if (gameMode == GameMode.VERSUS) {
+            return false;
+        }
         return score.getValue() >= currentTargetScore();
     }
 

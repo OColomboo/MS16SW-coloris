@@ -102,6 +102,12 @@ public class Coloris extends Application {
     private final Media media = new Media(Thread.currentThread().getContextClassLoader().getResource("music/music.mp3").toExternalForm());
     private final MediaPlayer mediaPlayer = new MediaPlayer(media);
 
+    private PlayerSession playerSession;
+
+    private LabeledValue scoreValue;
+    private LabeledValue levelValue;
+    private String playerName;
+
     @Override
     public void start(Stage primaryStage) {
         this.primaryStage = primaryStage;
@@ -302,20 +308,16 @@ public class Coloris extends Application {
     }
 
     private void startGame() {
-        well = new Well(SQUARE_MATRIX_WIDTH, SQUARE_MATRIX_HEIGHT);
-        nextBlock = new Block(BLOCK_SIZE, BLOCK_SIZE);
+        playerSession = PlayerSession.create(WIDTH, HEIGHT, BLOCK_SIZE, playerName);
+        well = playerSession.getWell();
+        fallingBlock = playerSession.getFallingBlock();
+        nextBlock = playerSession.getNextBlock();
+        gameLogic = playerSession.getGameLogic();
+        scoreValue = playerSession.getScore();
+        levelValue = playerSession.getLevel();
 
         root = new Group();
-
-        root.getChildren().addAll(well);
-
-        well.setTranslateX(-well.getWidth() / 2 + WIDTH / 3.);
-        well.setTranslateY(-well.getBorderSize());
-
-        fallingBlock = well.getFallingBlock();
-
-        nextBlock.setTranslateX(-BLOCK_SIZE / 2 + 0.50 * well.getTranslateX());
-        nextBlock.setTranslateY(0.15 * HEIGHT);
+        root.getChildren().add(well);
 
         GameLogo gameLogo = new GameLogo();
         gameLogo.setTranslateX(-gameLogo.getWidth() / 2 + 0.50 * well.getTranslateX());
@@ -331,20 +333,9 @@ public class Coloris extends Application {
         pauseText.setTranslateY(-pauseText.getBoundsInParent().getHeight() / 2 + 0.20 * well.getSquareMatrix().getHeight());
         root.getChildren().add(pauseText);
 
-        LabeledValue score = new LabeledValue(SQUARE_MATRIX_WIDTH, HEIGHT / 6, "SCORE", 0);
-        score.setTranslateX(-score.getWidth() / 2 + (WIDTH - (WIDTH - (WIDTH / 3. + well.getWidth() / 2)) / 2));
-        score.setTranslateY(-score.getHeight() / 2 + HEIGHT / 2.);
-
-        // Nível atual (começa em 01 e sobe a cada vez que a pontuação-alvo é atingida)
-        LabeledValue level = new LabeledValue(SQUARE_MATRIX_WIDTH, HEIGHT / 6, "LEVEL", 1, 2);
-        level.setTranslateX(score.getTranslateX());
-        level.setTranslateY(score.getTranslateY() - score.getHeight() - 15);
-
-        root.getChildren().addAll(score, level);
+        root.getChildren().addAll(scoreValue, levelValue);
         MusicToggle musicToggle = createMusicToggle();
         root.getChildren().addAll(musicToggle, createRestartButton(musicToggle));
-
-        gameLogic = new GameLogic(well.getSquareMatrix(), fallingBlock, nextBlock, score, level);
 
         setSceneContent(root);
         scene.setOnKeyPressed(event -> {
@@ -449,35 +440,34 @@ public class Coloris extends Application {
             return;
         }
 
+        if (gameLogic.isGameOver()) {
+            well.update();
+
+            animationTimer.stop();
+            scene.setOnKeyPressed(event -> {
+                if (event.getCode() == KeyCode.F) {
+                    primaryStage.setFullScreen(!primaryStage.isFullScreen());
+                }
+            });
+            mediaPlayer.stop();
+
+            GameOverLabel gameOverLabel = new GameOverLabel();
+            root.getChildren().add(gameOverLabel);
+
+            gameOverLabel.setTranslateX(-gameOverLabel.getBoundsInParent().getWidth() / 2 + WIDTH / 3.);
+            gameOverLabel.setTranslateY(-gameOverLabel.getBoundsInParent().getHeight() / 2 + 0.20 * well.getSquareMatrix().getHeight());
+
+            return;
+        }
+
         if (!gameLogic.squareDestruction()) {
             gameLogic.moveFallingBlockVertically();
             gameLogic.checkCollision();
 
             gameLogic.destroyAdjacentSquares();
-
-            if (gameLogic.isGameOver()) {
-                well.update();
-
-                animationTimer.stop();
-                scene.setOnKeyPressed(event -> {
-                    if (event.getCode() == KeyCode.F) {
-                        primaryStage.setFullScreen(!primaryStage.isFullScreen());
-                    }
-                });
-                mediaPlayer.stop();
-
-                GameOverLabel gameOverLabel = new GameOverLabel();
-                root.getChildren().add(gameOverLabel);
-
-                gameOverLabel.setTranslateX(-gameOverLabel.getBoundsInParent().getWidth() / 2 + WIDTH / 3.);
-                gameOverLabel.setTranslateY(-gameOverLabel.getBoundsInParent().getHeight() / 2 + 0.20 * well.getSquareMatrix().getHeight());
-
-                return;
-            }
-
-            fallingBlock.update();
-            nextBlock.update();
         }
+        fallingBlock.update();
+        nextBlock.update();
         well.update();
     }
 

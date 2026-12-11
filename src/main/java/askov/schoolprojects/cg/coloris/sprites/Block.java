@@ -109,6 +109,15 @@ public class Block extends Sprite {
         }
     }
     
+    public void setSquareColors(Square.SquareColor[] colors) {
+        if (colors == null || colors.length != numSquares) {
+            throw new IllegalArgumentException("The block requires exactly " + numSquares + " colors.");
+        }
+        for (int i = 0; i < numSquares; i++) {
+            squares[i].setSquareColor(colors[i]);
+        }
+    }
+
     public void setRandomSquareColors() {
         for (int i = 0; i < numSquares; i++) {
             squares[i].setSquareColor(Square.SquareColor.randomSquareColor(false));

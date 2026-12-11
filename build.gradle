@@ -4,14 +4,16 @@ plugins {
     id 'org.openjfx.javafxplugin' version '0.1.0'
 }
 
-sourceCompatibility = JavaVersion.VERSION_17
-targetCompatibility = JavaVersion.VERSION_17
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
 
 group 'askov.schoolprojects.cg.coloris'
 version '1.0'
 
 application {
-    mainClassName = 'askov.schoolprojects.cg.coloris.Coloris'
+    mainClass = 'askov.schoolprojects.cg.coloris.Coloris'
 }
 
 javafx {
