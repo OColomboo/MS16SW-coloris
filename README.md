@@ -11,7 +11,7 @@
 
 ## Alterações da equipe
 
-Cada funcionalidade foi desenvolvida numa branch própria e integrada à `master` por pull request, entre novembro e dezembro de 2026.
+Cada funcionalidade foi desenvolvida numa branch própria e integrada à `master` por pull request
 
 ### Visão geral
 
@@ -30,10 +30,8 @@ Cada funcionalidade foi desenvolvida numa branch própria e integrada à `master
 | #14 | `Aumentar-quantida-de-blocos` | Dificuldade crescente por nível | Karol |
 | #15 | `feature/identificacao-ao-terminar` | Nome do jogador e ranking | Davi Conrado |
 | #16 | `feature/legenda-atalhos` | Legenda completa de atalhos | Davi Conrado |
-| — | `feature/backgorund-diferente-ao-passar-de-nivel` | Fundo diferente por nível e ajustes de tela | Gabriel Colombo |
-| — | `feature/modo-dois-jogadores` | Modo 2 jogadores local | Equipe |
-
-As branches dos PRs #4 e #14 não seguem o padrão `feature/...`, mas também são funcionalidades e entraram por PR como as demais.
+| #17 | `feature/backgorund-diferente-ao-passar-de-nivel` | Fundo diferente por nível e ajustes de tela | Gabriel Colombo |
+| #18 | `feature/modo-dois-jogadores` | Modo 2 jogadores local | Dariely Krefta |
 
 ### Detalhes por funcionalidade
 
