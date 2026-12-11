@@ -29,6 +29,11 @@ public class PlayerSession {
     }
 
     public static PlayerSession create(double width, double height, double blockSize, String playerName) {
+        return create(width, height, blockSize, playerName, GameMode.CAMPAIGN, "SCORE");
+    }
+
+    public static PlayerSession create(double width, double height, double blockSize, String playerName,
+                                       GameMode gameMode, String scoreLabel) {
         double squareMatrixWidth = SquareMatrix.DEFAULT_NUM_COLUMNS * blockSize;
         double squareMatrixHeight = (SquareMatrix.DEFAULT_NUM_ROWS + Block.DEFAULT_NUM_SQUARES) * blockSize;
 
@@ -42,7 +47,7 @@ public class PlayerSession {
         nextBlock.setTranslateX(-blockSize / 2 + 0.50 * well.getTranslateX());
         nextBlock.setTranslateY(0.15 * height);
 
-        LabeledValue score = new LabeledValue(squareMatrixWidth, height / 6, "SCORE", 0);
+        LabeledValue score = new LabeledValue(squareMatrixWidth, height / 6, scoreLabel, 0);
         score.setTranslateX(-score.getWidth() / 2 + (width - (width - (width / 3. + well.getWidth() / 2)) / 2));
         score.setTranslateY(-score.getHeight() / 2 + height / 2.);
 
@@ -50,7 +55,7 @@ public class PlayerSession {
         level.setTranslateX(score.getTranslateX());
         level.setTranslateY(score.getTranslateY() - score.getHeight() - 15);
 
-        GameLogic gameLogic = new GameLogic(well.getSquareMatrix(), fallingBlock, nextBlock, score, level, GameMode.CAMPAIGN);
+        GameLogic gameLogic = new GameLogic(well.getSquareMatrix(), fallingBlock, nextBlock, score, level, gameMode);
         return new PlayerSession(well, fallingBlock, nextBlock, gameLogic, score, level, playerName);
     }
 

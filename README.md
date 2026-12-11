@@ -30,7 +30,8 @@ Cada funcionalidade foi desenvolvida numa branch própria e integrada à `master
 | #14 | `Aumentar-quantida-de-blocos` | Dificuldade crescente por nível | Karol |
 | #15 | `feature/identificacao-ao-terminar` | Nome do jogador e ranking | Davi Conrado |
 | #16 | `feature/legenda-atalhos` | Legenda completa de atalhos | Davi Conrado |
-| — | `feature/backgorund-diferente-ao-passar-de-nivel` | Fundo diferente por nível e correção da tela cheia (em andamento) | Gabriel Colombo |
+| — | `feature/backgorund-diferente-ao-passar-de-nivel` | Fundo diferente por nível e ajustes de tela | Gabriel Colombo |
+| — | `feature/modo-dois-jogadores` | Modo 2 jogadores local | Equipe |
 
 As branches dos PRs #4 e #14 não seguem o padrão `feature/...`, mas também são funcionalidades e entraram por PR como as demais.
 
@@ -76,7 +77,6 @@ As branches dos PRs #4 e #14 não seguem o padrão `feature/...`, mas também s�
 - <kbd>F</kbd> alterna a tela cheia em qualquer tela. O conteúdo é ampliado mantendo a proporção, e o fundo de estrelas ocupa a tela inteira.
 - Antes do PR, duas tentativas foram commitadas direto na `master` e revertidas.
 - **Alterado:** `Coloris` (`viewportRoot`, `scaledContent`, `updateViewportScale`), `Universe` (`resizeTo`).
-- Essa versão deixava a imagem cortada no topo e fora do centro. A correção está na branch em andamento, descrita mais abaixo.
 
 #### Linha limite: `feature/linha-limite` (PR #12)
 - Linha neon amarela, pulsando, na altura da marca de fim de jogo do poço.
@@ -112,36 +112,26 @@ As branches dos PRs #4 e #14 não seguem o padrão `feature/...`, mas também s�
 - A tela CONTROLS passa a ter duas seções, GAME e MENU, incluindo <kbd>P</kbd>, <kbd>Esc</kbd>, <kbd>Enter</kbd> e <kbd>F</kbd>.
 - **Alterado:** `ControlsPanel`, `KeyCap`, `Coloris` (altura do painel).
 
-### Em andamento: `feature/backgorund-diferente-ao-passar-de-nivel`
+#### Modo 2 jogadores: `feature/modo-dois-jogadores`
+- Nova opcao 2 PLAYERS no menu. A partida usa uma janela de 1000x650 com dois pocos, pontuacoes P1/P2 e previews ao lado de cada pouco.
+- P1 usa A/D para mover, W para girar cores, S para acelerar e Q para trocar a peca. P2 usa as setas para mover/girar/acelerar e SHIFT para trocar a peca.
+- Os dois jogadores recebem a mesma sequencia de pecas. Pausa, reinicio, MENU/ESC e tela cheia com F continuam disponiveis.
+- Quando um jogador morre, o outro vence. Se os dois morrem no mesmo frame, vence quem tem mais pontos; empate mostra DRAW. Os dois scores finais aparecem sem salvar ranking.
+- **Criado:** `PlayerSession`, `GameMode`, `PieceSequence`, `startVersusGame`, modo de partida atualizado em `Coloris`.
 
-Ainda não commitado.
+### Concluido: `feature/backgorund-diferente-ao-passar-de-nivel`
 
-**Fundo diferente por nível.** Cada nível tem um cenário próprio:
+Implementacao concluida.
 
-| Nível | Cenário |
-|---|---|
-| 1 | Céu estrelado: o fundo original, também usado nos menus |
-| 2 | Sistema planetário: gigante gasoso com anéis e uma lua em órbita, gigante de gelo, planeta vermelho com crateras e calota polar, planeta distante, asteroides, estrelas cadentes e a luz de um sol fora da tela |
-| 3 | Galáxia espiral girando devagar, nebulosas coloridas, uma galáxia anã ao longe, estrelas de várias cores e estrelas cadentes |
-
-- Ao subir de nível, o cenário muda com um "salto no hiperespaço": rastros de luz saem do centro da tela enquanto o cenário antigo some e o novo aparece. Ao voltar ao menu ou reiniciar, o fundo volta ao céu estrelado.
-- Os planetas e a galáxia ficam nas áreas livres da tela de jogo (abaixo do placar, nas laterais e atrás do logo) e, em tela cheia, nas margens.
-- Se o jogo ganhar mais níveis, os cenários se repetem. Para ter um cenário novo, basta acrescentar um valor ao enum `Universe.Theme`.
-- Também foi corrigido um vazamento de memória: as animações das estrelas antigas continuavam rodando depois de cada troca de tela.
-- **Criado:** `SpaceBackground` (base comum dos cenários), `StarfieldBackground`, `PlanetsBackground`, `GalaxyBackground`.
-- **Alterado:** `Universe` (escolha do cenário por nível e animação de transição), `Coloris` (troca o fundo quando o nível muda).
-
-**Correção da tela cheia.**
-- A imagem saía cortada no topo e deslocada para a esquerda. A ampliação partia do centro do conteúdo, mas o deslocamento que deveria centralizá-la foi calculado como se ela partisse do canto. Agora a ampliação usa uma transformação `Scale` com origem fixa no canto.
-- Removida a recriação da cena a cada troca de modo. Ela lançava `IllegalArgumentException` e não era necessária, porque a cena acompanha o tamanho da janela sozinha.
-- O conteúdo é recortado na área de 700×650: a tela cheia mostra exatamente o que a janela mostra, só que ampliado.
-- **Alterado:** `Coloris`.
-
-**Ajuste local.** A velocidade de queda das peças foi reduzida de 100 para 60 px/s (`GameLogic`).
+- O modo versus passou a usar uma area logica de 1000x700, enquanto menu e modo solo continuam em 700x650.
+- Os dois pocos ficam separados e com base totalmente visivel, os rotulos PLAYER 1 e PLAYER 2 ficam acima de cada poco e os controles ficam centralizados na coluna entre os placares.
+- A tela CONTROLS foi compactada: manteve uma unica coluna, reduziu o espacamento e passou a mostrar uma tabela do modo 2 PLAYERS com PLAYER 1 e PLAYER 2 lado a lado.
+- PAUSE usa a tecla P e a troca do P2 usa SHIFT. A tela final do versus usa faixa preta mais alta e opaca, titulo colorido pelo vencedor e scores finais abaixo do titulo.
+- **Alterado:** `Coloris` (dimensoes logicas, layout do versus e tela final), `ControlsPanel` (tabela de atalhos compacta).
 
 ### Branches não integradas
 - `feature/criar-botao-reiniciar` (Luiz Maronezi): primeira versão do botão de reiniciar, substituída pela `feature/reiniciar-menu` (PR #8).
-- `origin/feature/fullscreen`, commit "responsividade tela" (Dariely Krefta): removia a recriação da cena, mas ficou fora do PR #11. A correção da tela cheia descrita acima inclui essa mudança.
+- `origin/feature/fullscreen`, commit "responsividade tela" (Dariely Krefta): removia a recriação da cena, mas ficou fora do PR #11.
 - `feature/tela-cheia` e `feature/correcao-fullscreen`: não têm commits além do que já está na `master`.
 - `refatoracao-dariely`, `refatoracao-davi`, `refatoracao-gabriel`, `refatoracao-karolini` e `refatoracoes-luiz`: exercícios de refatoração sobre o código original, que não entraram na `master`.
 

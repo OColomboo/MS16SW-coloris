@@ -33,13 +33,13 @@ import java.util.List;
 @SuppressWarnings("unused")
 public class ControlsPanel extends GameMenu {
 
-    private static final Font DESCRIPTION_FONT = new GameFont(GameFont.FontType.MAIN_GAME_FONT, 18).getFont();
-    private static final Font SECTION_FONT = new GameFont(GameFont.FontType.MAIN_GAME_FONT, 18).getFont();
+    private static final Font DESCRIPTION_FONT = new GameFont(GameFont.FontType.MAIN_GAME_FONT, 16).getFont();
+    private static final Font SECTION_FONT = new GameFont(GameFont.FontType.MAIN_GAME_FONT, 16).getFont();
     private static final Color SECTION_FILL = Color.web("0xEEEE00");
     private static final double KEY_CAP_SIZE = 20;
     private static final double KEY_CAP_GAP = 3;
     private static final double COLUMN_GAP = 12;
-    private static final int NUM_CONTENT_ROWS = 12;
+    private static final int NUM_CONTENT_ROWS = 21;
 
     private record Shortcut(String description, KeyCap... keyCaps) {
 
@@ -71,24 +71,25 @@ public class ControlsPanel extends GameMenu {
             new Shortcut("FULL SCREEN", key("F"))
         };
 
-        double keysColumnWidth = 0;
-        for (Shortcut shortcut : gameShortcuts) {
-            keysColumnWidth = Math.max(keysColumnWidth, shortcut.keysWidth());
-        }
-        for (Shortcut shortcut : menuShortcuts) {
-            keysColumnWidth = Math.max(keysColumnWidth, shortcut.keysWidth());
-        }
-
         List<Node> rows = new ArrayList<>();
         rows.add(createSectionTitle("GAME"));
         for (Shortcut shortcut : gameShortcuts) {
-            rows.add(createRow(shortcut, keysColumnWidth));
-        }
-        rows.add(createSectionTitle("MENU"));
-        for (Shortcut shortcut : menuShortcuts) {
-            rows.add(createRow(shortcut, keysColumnWidth));
+            rows.add(createRow(shortcut, calculateKeysWidth(gameShortcuts)));
         }
 
+        rows.add(createSectionTitle("2 PLAYERS"));
+        rows.add(createVersusHeader(width));
+        rows.add(createVersusRow("MOVE", key("A"), key("D"), arrow(KeyCap.Arrow.LEFT), arrow(KeyCap.Arrow.RIGHT)));
+        rows.add(createVersusRow("SHIFT COLORS", key("W"), null, arrow(KeyCap.Arrow.UP), null));
+        rows.add(createVersusRow("SPEED UP", key("S"), null, arrow(KeyCap.Arrow.DOWN), null));
+        rows.add(createVersusRow("SWITCH BLOCK", key("Q"), null, key("SHIFT"), null));
+
+        rows.add(createSectionTitle("MENU"));
+        for (Shortcut shortcut : menuShortcuts) {
+            rows.add(createRow(shortcut, calculateKeysWidth(menuShortcuts)));
+        }
+
+        double keysColumnWidth = calculateKeysWidth(gameShortcuts);
         double rowsWidth = 0;
         for (Node row : rows) {
             if (!(row instanceof Text)) {
@@ -144,6 +145,65 @@ public class ControlsPanel extends GameMenu {
         row.getChildren().add(descriptionText);
 
         return row;
+    }
+
+    private static double calculateKeysWidth(Shortcut[] shortcuts) {
+        double keysWidth = 0;
+        for (Shortcut shortcut : shortcuts) {
+            keysWidth = Math.max(keysWidth, shortcut.keysWidth());
+        }
+        return keysWidth;
+    }
+
+    private static Group createVersusHeader(double width) {
+        Group header = new Group();
+        Text p1Title = new Text("PLAYER 1");
+        p1Title.setFont(SECTION_FONT);
+        p1Title.setFill(Color.web("0x00AADD"));
+        p1Title.setTextOrigin(VPos.CENTER);
+
+        Text p2Title = new Text("PLAYER 2");
+        p2Title.setFont(SECTION_FONT);
+        p2Title.setFill(Color.web("0xFF7700"));
+        p2Title.setTextOrigin(VPos.CENTER);
+
+        double p1X = width * 0.50;
+        double p2X = width * 0.78;
+        p1Title.setTranslateX(p1X - p1Title.getLayoutBounds().getWidth() / 2);
+        p2Title.setTranslateX(p2X - p2Title.getLayoutBounds().getWidth() / 2);
+        header.getChildren().addAll(p1Title, p2Title);
+        return header;
+    }
+
+    private static Group createVersusRow(String action, KeyCap p1A, KeyCap p1B,
+                                         KeyCap p2A, KeyCap p2B) {
+        Group row = new Group();
+
+        Text actionText = new Text(action);
+        actionText.setFont(DESCRIPTION_FONT);
+        actionText.setFill(LabeledValue.LABEL_FILL_GRADIENT);
+        actionText.setTextOrigin(VPos.CENTER);
+        actionText.setTranslateX(0);
+        row.getChildren().add(actionText);
+
+        addTableKeys(row, 130, p1A, p1B);
+        addTableKeys(row, 205, p2A, p2B);
+        return row;
+    }
+
+    private static void addTableKeys(Group row, double startX, KeyCap first, KeyCap second) {
+        double keyX = startX;
+        if (first != null) {
+            first.setTranslateX(keyX);
+            first.setTranslateY(-KEY_CAP_SIZE / 2);
+            row.getChildren().add(first);
+            keyX += first.getWidth() + KEY_CAP_GAP;
+        }
+        if (second != null) {
+            second.setTranslateX(keyX);
+            second.setTranslateY(-KEY_CAP_SIZE / 2);
+            row.getChildren().add(second);
+        }
     }
 
 }
